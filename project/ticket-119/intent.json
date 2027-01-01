@@ -1,0 +1,87 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-119",
+  "summary": "Pin the parser required by the Koru workflow (PLF-44558)",
+  "workstream": "governance",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-119/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    ".github/workflows/koru-code-review.yml"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "b4f9b06aa7adbed20e19a517a2f52fb289397db6",
+    "targetBranch": "main",
+    "outcome": "Restore parser compatibility for the required Koru check on pull requests.",
+    "nonGoals": [
+      "Keep Koru, Vallm, the advisory model, permissions and all review and attestation rules unchanged.",
+      "Keep the product, the graph pairing implementation and other repositories outside this delivery."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 40,
+    "budgets": {
+      "maxAffectedComponents": 1,
+      "maxImplementationFiles": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Pin the transitive language pack to the version from the last successful run. Verify its version and the parser entry point during setup so an incompatible installation fails with a direct diagnostic.",
+      "components": [
+        {
+          "name": "koru-review",
+          "paths": [
+            ".github/workflows/koru-code-review.yml"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert this change through a separately reviewed pull request."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "npm run verify:workflows"
+        ],
+        "evidence": "Install the compatible parser with the pinned review tools. Confirm that the install check detects an incompatible package before review. Validate the workflow definition."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "make verify",
+          "make smoke"
+        ],
+        "evidence": "Replay the three TypeScript files with the compatible parser and verify the review accepts only complete evidence. Confirm that an invalid fixture fails. Run the application checks."
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "./project/governance-check.sh"
+        ],
+        "evidence": "Preserve the selected files, existing deterministic checks, advisory policy, attestation and independent review requirements."
+      }
+    ]
+  }
+}

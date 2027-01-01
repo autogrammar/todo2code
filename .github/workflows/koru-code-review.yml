@@ -32,6 +32,8 @@ jobs:
     env:
       KORU_VERSION: '0.1.444'
       VALLM_VERSION: '0.1.94'
+      # Vallm 0.1.94 imports get_parser, which is absent in language pack 2.4.0.
+      TREE_SITTER_LANGUAGE_PACK_VERSION: '1.25.2'
       REVIEW_MODEL: openrouter/z-ai/glm-5.2
       VALLM_REVIEW_MAX_TOKENS: '8192'
       VALLM_REVIEW_TIMEOUT_SECONDS: '420'
@@ -56,16 +58,26 @@ jobs:
           set -euo pipefail
           python -m pip install --disable-pip-version-check \
             "koru==${KORU_VERSION}" \
-            "vallm[llm,security]==${VALLM_VERSION}"
+            "vallm[llm,security]==${VALLM_VERSION}" \
+            "tree-sitter-language-pack==${TREE_SITTER_LANGUAGE_PACK_VERSION}"
           test "$(koru --version)" = "koru ${KORU_VERSION}"
           python - <<'PY'
           from importlib.metadata import version
+          import os
           import sys
 
-          expected = {"koru": "0.1.444", "vallm": "0.1.94"}
+          import tree_sitter_language_pack
+
+          expected = {
+              "koru": "0.1.444",
+              "vallm": "0.1.94",
+              "tree-sitter-language-pack": os.environ["TREE_SITTER_LANGUAGE_PACK_VERSION"],
+          }
           actual = {name: version(name) for name in expected}
           if actual != expected:
               raise SystemExit(f"review tool version mismatch: {actual}")
+          if not callable(getattr(tree_sitter_language_pack, "get_parser", None)):
+              raise SystemExit("Vallm requires tree_sitter_language_pack.get_parser")
           sys.stdout.write(f"review tools pinned: {actual}\n")
           PY
 
