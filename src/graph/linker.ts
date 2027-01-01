@@ -13,11 +13,10 @@ export function linkIntentRecords(inputRecords: IntentRecord[], generatedAt = ne
   const byId = new Map(records.map((record) => [record.id, record]));
   const keywordIndex = indexKeywords(records);
   const symbolResolutionIndex = buildSymbolResolutionIndex(records);
-  const candidatePairs = collectCandidatePairs(records, keywordIndex);
   const resolvableBasenames = indexResolvableBasenames(records);
   const relations: IntentRelation[] = [];
 
-  for (const [leftId, rightId] of candidatePairs) {
+  for (const [leftId, rightId] of collectCandidatePairs(records, keywordIndex)) {
     const left = byId.get(leftId);
     const right = byId.get(rightId);
     if (!left || !right) continue;

@@ -1,0 +1,91 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-118",
+  "summary": "Stream candidate pairs before deterministic scoring (PLF-44557)",
+  "workstream": "core-dsl",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-118/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/graph/linker-candidates.ts",
+    "src/graph/linker.ts",
+    "test/linker-pairing.test.ts"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "b4f9b06aa7adbed20e19a517a2f52fb289397db6",
+    "targetBranch": "main",
+    "outcome": "Bound memory during intent pairing while preserving complete, deterministic evidence for each scored relationship.",
+    "nonGoals": [
+      "Keep graph reader limits, workflow pins, runners, credentials, deployment and dependencies unchanged.",
+      "Keep the public API and graph schema intact."
+    ],
+    "complexity": "M",
+    "estimatedMinutes": 90,
+    "budgets": {
+      "maxAffectedComponents": 1,
+      "maxImplementationFiles": 3,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Index sorted bucket membership by the first record and emit one group of distinct neighbours at a time. Apply the existing exclusions per bucket before deduplicating. Retain the first 300 distinct identifiers per bucket, the original direction and comparison order, and all final graph and diagnostic rules.",
+      "components": [
+        {
+          "name": "graph-linker",
+          "paths": [
+            "src/graph/linker-candidates.ts",
+            "src/graph/linker.ts",
+            "test/linker-pairing.test.ts"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert this change through a separately reviewed pull request."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "npm run build",
+          "node --test dist/test/linker-pairing.test.js"
+        ],
+        "evidence": "A dense comparison completes within a bounded heap. Every allowed pair is emitted once, including pairs found through duplicate aliases, independent of input order."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "npm run verify"
+        ],
+        "evidence": "The bucket limit, suppression rules, directions and scoring remain intact. Compare the full graph and diagnostics with a reference on identical input."
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "./project/governance-check.sh"
+        ],
+        "evidence": "The change stays inside the approved scope and passes the project governance checks."
+      }
+    ]
+  }
+}

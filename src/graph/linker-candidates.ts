@@ -86,38 +86,62 @@ function isSuppressedAstPair(
   return astId !== null && !moduleAstIds.has(astId);
 }
 
-function pairsFromBuckets(
-  buckets: Map<string, string[]>,
+interface BucketSuffix {
+  key: string;
+  ids: string[];
+  start: number;
+}
+
+// Each membership refers to a shared array. Copying its suffix would still
+// require space proportional to the number of possible pairs.
+function indexByFirstId(buckets: Map<string, string[]>): Map<string, BucketSuffix[]> {
+  const index = new Map<string, BucketSuffix[]>();
+  for (const [key, values] of buckets) {
+    const ids = [...new Set(values)].sort().slice(0, 300);
+    for (let i = 0; i + 1 < ids.length; i++) {
+      const id = ids[i];
+      if (!id) continue;
+      const suffix = { key, ids, start: i + 1 };
+      const memberships = index.get(id);
+      if (memberships) memberships.push(suffix);
+      else index.set(id, [suffix]);
+    }
+  }
+  return index;
+}
+
+function* pairsFromBuckets(
+  index: Map<string, BucketSuffix[]>,
   astIds: Set<string>,
   moduleAstIds: Set<string>,
   declarationAstIds: Set<string>,
   configurationIds: Set<string>,
-): Array<[string, string]> {
-  const output = new Map<string, [string, string]>();
-  for (const [bucketKey, ids] of buckets) {
-    const limited = [...new Set(ids)].sort().slice(0, 300);
-    for (let left = 0; left < limited.length; left += 1) {
-      for (let right = left + 1; right < limited.length; right += 1) {
-        const leftId = limited[left];
-        const rightId = limited[right];
-        if (!leftId || !rightId) continue;
-        if (isSuppressedAstPair(bucketKey, leftId, rightId, astIds, moduleAstIds, declarationAstIds)) continue;
-        if (isSuppressedConfigurationPair(bucketKey, leftId, rightId, configurationIds)) continue;
-        output.set(`${leftId}|${rightId}`, [leftId, rightId]);
+): IterableIterator<[string, string]> {
+  // Valid record IDs are prefix-free. Sorting each dimension in turn keeps
+  // the previous left|right order without allocating all composite keys.
+  for (const [leftId, memberships] of [...index].sort(([a], [b]) => a.localeCompare(b))) {
+    const neighbours = new Set<string>();
+    for (const { key, ids, start } of memberships) {
+      for (let i = start; i < ids.length; i++) {
+        const rightId = ids[i];
+        if (!rightId || neighbours.has(rightId)) continue;
+        // Another bucket can allow a pair suppressed in this one.
+        if (isSuppressedAstPair(key, leftId, rightId, astIds, moduleAstIds, declarationAstIds)) continue;
+        if (isSuppressedConfigurationPair(key, leftId, rightId, configurationIds)) continue;
+        neighbours.add(rightId);
       }
     }
+    for (const rightId of [...neighbours].sort((a, b) => a.localeCompare(b))) {
+      yield [leftId, rightId];
+    }
   }
-
-  return [...output.entries()]
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([, pair]) => pair);
 }
 
-/** Builds deduplicated candidate pairs for the scoring loop. */
+/** Iterate deduplicated candidate pairs one left-hand record at a time. */
 export function collectCandidatePairs(
   records: IntentRecord[],
   keywordIndex: Map<string, RecordKeywords>,
-): Array<[string, string]> {
+): IterableIterator<[string, string]> {
   const buckets = new Map<string, string[]>();
   const astIds = new Set<string>();
   const moduleAstIds = new Set<string>();
@@ -138,5 +162,5 @@ export function collectCandidatePairs(
       indexTopicBuckets(buckets, record.id, keywordIndex.get(record.id)?.topics);
     }
   }
-  return pairsFromBuckets(buckets, astIds, moduleAstIds, declarationAstIds, configurationIds);
+  return pairsFromBuckets(indexByFirstId(buckets), astIds, moduleAstIds, declarationAstIds, configurationIds);
 }
