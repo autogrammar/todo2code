@@ -10,6 +10,7 @@ import test from 'node:test';
 import { buildRecord } from '../src/core/record.js';
 import type { IntentRecord } from '../src/core/types.js';
 import { diagnoseGraph } from '../src/graph/diagnostics.js';
+import { collectCandidatePairs } from '../src/graph/linker-candidates.js';
 import { linkIntentRecords } from '../src/graph/linker.js';
 
 const AT = '2026-07-29T00:00:00.000Z';
@@ -288,6 +289,51 @@ function configAggregate(path: string, text: string): IntentRecord {
     confidence: 1, basis: ['fixture'], metadata: { aggregate: 'configuration-file' },
   });
 }
+
+function ticketFact(index: number, tickets: string[]): IntentRecord {
+  const record = configFact('settings.yaml', 'configure timeout');
+  record.id = `INT-SYS-${index.toString(16).padStart(20, '0')}`;
+  record.statement.target.tickets = tickets;
+  return record;
+}
+
+test('Overlapping tickets allow a previously suppressed pair exactly once in canonical order', () => {
+  const records = [
+    ticketFact(0, ['PLF-2', 'PLF-1', 'plf-2']),
+    ticketFact(1, ['PLF-1', 'PLF-2']),
+    ticketFact(2, ['PLF-2']),
+    ticketFact(3, ['PLF-1']),
+    ticketFact(4, []),
+  ];
+  const expected = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3]]
+    .map(pair => pair.map(i => records[i]?.id));
+  for (const input of [records, [...records].reverse()]) {
+    assert.deepEqual([...collectCandidatePairs(input, new Map())], expected);
+  }
+});
+
+test('Dense ticket groups stream every pair within the 300 distinct ID limit', () => {
+  const groups = 10;
+  const size = 302;
+  const records = Array.from({ length: groups * size }, (_, i) => {
+    const ticket = `PLF-${Math.floor(i / size) + 1}`;
+    return ticketFact(i, [ticket, ticket.toLowerCase()]);
+  });
+  const pairs = collectCandidatePairs([...records].reverse(), new Map());
+  assert.equal(Array.isArray(pairs), false, 'the scoring loop must not retain every candidate');
+  const stream = pairs[Symbol.iterator]();
+  for (let start = 0; start < records.length; start += size) {
+    for (let left = start; left < start + 300; left++) {
+      for (let right = left + 1; right < start + 300; right++) {
+        const pair = stream.next();
+        assert.equal(pair.done, false);
+        assert.equal(pair.value[0], records[left]?.id);
+        assert.equal(pair.value[1], records[right]?.id);
+      }
+    }
+  }
+  assert.equal(stream.next().done, true);
+});
 
 test('Two configuration declarations sharing only a key name are not linked', () => {
   // Config records are uniform: same action, tiny text, repeated key names.
